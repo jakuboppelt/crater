@@ -1,7 +1,7 @@
 // HTML overlay: team health, timer, weapon bar, messages, weapon menu.
 
 import type { Game } from "./game";
-import { WEAPONS, WeaponDef } from "./weapons";
+import { CATEGORIES, WEAPONS, WeaponDef } from "./weapons";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -17,7 +17,8 @@ export class Hud {
 
   constructor() {
     window.addEventListener("pointerdown", (e) => {
-      if (!this.menuEl.contains(e.target as Node)) this.menuEl.hidden = true;
+      if (e.button === 2) return; // right click toggles the menu itself
+      if (!this.menuEl.contains(e.target as Node) && !this.weaponsEl.contains(e.target as Node)) this.menuEl.hidden = true;
     });
   }
 
@@ -71,35 +72,79 @@ export class Hud {
       })
       .join("");
 
-    this.weaponsEl.innerHTML = WEAPONS.map((w, i) => {
-      const ammo = g.weaponAmmo(w);
-      const sel = g.weapon === w ? " sel" : "";
-      const empty = ammo === 0 ? " empty" : "";
-      const extra = w.id === "grenade" ? `<span class="fuse">${g.fuse}s</span>` : "";
-      return `<div class="slot${sel}${empty}" title="${w.name} – ${w.hint}">
-        <span class="key">${i + 1}</span><span class="icon">${w.icon}</span>
-        <span class="ammo">${ammo < 0 ? "∞" : ammo}</span>${extra}</div>`;
-    }).join("");
+    const w = g.weapon;
+    const ammo = g.weaponAmmo(w);
+    const fuse = w.id === "grenade" ? `<span class="cw-fuse">⏱ ${g.fuse} s (F)</span>` : "";
+    this.weaponsEl.innerHTML = `
+      <span class="cw-icon">${w.icon}</span>
+      <span class="cw-main"><b>${w.name}</b><small>${w.hint}</small></span>
+      <span class="cw-ammo">${ammo < 0 ? "∞" : "×" + ammo}</span>${fuse}
+      <span class="cw-more">Všechny zbraně<br><small>pravé tlačítko · Q / E</small></span>`;
   }
 
-  openWeaponMenu(x: number, y: number, g: Game, pick: (w: WeaponDef) => void) {
+  private game: Game | null = null;
+  private pick: ((w: WeaponDef) => void) | null = null;
+
+  bind(g: Game, pick: (w: WeaponDef) => void) {
+    this.game = g;
+    this.pick = pick;
+    this.weaponsEl.onclick = () => {
+      if (this.game && this.pick && this.game.state === "turn") this.openWeaponMenu(this.game, this.pick);
+    };
+  }
+
+  get weaponMenuOpen() {
+    return !this.menuEl.hidden;
+  }
+
+  closeWeaponMenu() {
+    this.menuEl.hidden = true;
+  }
+
+  openWeaponMenu(g: Game, pick: (w: WeaponDef) => void) {
     const m = this.menuEl;
-    m.innerHTML = "";
-    for (const w of WEAPONS) {
+    const cfg = g.cfg;
+    const keyOf = (w: WeaponDef) => {
+      const i = WEAPONS.indexOf(w);
+      return i < 10 ? String((i + 1) % 10) : "";
+    };
+    const sections = CATEGORIES.map((cat) => {
+      const items = WEAPONS.filter((w) => w.category === cat.id);
+      if (!items.length) return "";
+      return `<div class="wm-cat"><h3>${cat.name}</h3><div class="wm-grid">${items
+        .map((w) => {
+          const ammo = g.weaponAmmo(w);
+          const cls = ["wm-tile", g.weapon === w ? "sel" : "", ammo === 0 ? "empty" : ""].join(" ");
+          return `<button class="${cls}" data-id="${w.id}" ${ammo === 0 ? "disabled" : ""}>
+            <span class="key">${keyOf(w)}</span><span class="icon">${w.icon}</span>
+            <span class="ammo">${ammo < 0 ? "∞" : ammo}</span></button>`;
+        })
+        .join("")}</div></div>`;
+    }).join("");
+    m.innerHTML = `<div class="wm-left">${sections}</div><div class="wm-info"></div>`;
+    const info = m.querySelector(".wm-info") as HTMLElement;
+    const showInfo = (w: WeaponDef) => {
       const ammo = g.weaponAmmo(w);
-      const btn = document.createElement("button");
-      btn.className = "wm-item" + (g.weapon === w ? " sel" : "");
-      btn.disabled = ammo === 0;
-      btn.innerHTML = `<span class="icon">${w.icon}</span><span>${w.name}</span><span class="ammo">${ammo < 0 ? "∞" : ammo}</span>`;
+      const ctl = w.input === "charge" ? "drž a pusť mezerník" : w.input === "press" ? "mezerník" : "klik myší";
+      const rows: [string, string][] = [
+        ...w.stats(cfg),
+        ["Munice", ammo < 0 ? "neomezeně" : `${ammo}`],
+        ["Použití", ctl],
+      ];
+      info.innerHTML = `<div class="wi-head"><span class="icon">${w.icon}</span><b>${w.name}</b></div>
+        <p>${w.info}</p>
+        <table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>
+        <p class="wi-hint">${w.hint}</p>`;
+    };
+    showInfo(g.weapon);
+    m.querySelectorAll<HTMLButtonElement>(".wm-tile").forEach((btn) => {
+      const w = WEAPONS.find((x) => x.id === btn.dataset.id)!;
+      btn.onmouseenter = () => showInfo(w);
       btn.onclick = () => {
         pick(w);
         m.hidden = true;
       };
-      m.appendChild(btn);
-    }
+    });
     m.hidden = false;
-    const r = m.getBoundingClientRect();
-    m.style.left = Math.min(x, window.innerWidth - r.width - 8) + "px";
-    m.style.top = Math.min(y, window.innerHeight - r.height - 8) + "px";
   }
 }

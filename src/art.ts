@@ -125,3 +125,75 @@ export function drawCloud(scale: number): Graphics {
     .fill({ color: 0xffffff, alpha: 0.9 });
   return g;
 }
+
+export function drawDynamite(): Graphics {
+  const g = new Graphics();
+  g.roundRect(-4, -9, 8, 18, 2).fill(0xd62828).stroke({ width: 1.2, color: OUTLINE });
+  g.rect(-4, -4, 8, 2).fill(0xf7e08a);
+  g.moveTo(0, -9).quadraticCurveTo(3, -13, 1, -16).stroke({ width: 1.4, color: 0x3a2a24 });
+  g.circle(1, -16, 1.8).fill(0xffb703);
+  return g;
+}
+
+export function drawMine(armed: boolean): Graphics {
+  const g = new Graphics();
+  g.ellipse(0, 1, 8, 5).fill(0x4a4f57).stroke({ width: 1.2, color: OUTLINE });
+  g.circle(0, -3, 2.2).fill(armed ? 0xff3b3b : 0x7cf29a);
+  return g;
+}
+
+export function drawCarrot(len = 16): Graphics {
+  const g = new Graphics();
+  g.poly([len * 0.55, 0, -len * 0.45, -4, -len * 0.45, 4]).fill(0xf28c28).stroke({ width: 1.2, color: OUTLINE });
+  g.moveTo(-len * 0.45, 0).lineTo(-len * 0.45 - 6, -4).moveTo(-len * 0.45, 0).lineTo(-len * 0.45 - 6, 4);
+  g.stroke({ width: 2, color: 0x3fa34d });
+  g.moveTo(0, -2).lineTo(3, -1).moveTo(-3, 2).lineTo(0, 2.5).stroke({ width: 0.8, color: 0xb35c12 });
+  return g;
+}
+
+export function drawHornet(): Graphics {
+  const g = new Graphics();
+  g.ellipse(-3, -6, 5, 3).fill({ color: 0xdff4ff, alpha: 0.9 }).stroke({ width: 0.8, color: OUTLINE });
+  g.ellipse(0, 0, 9, 5).fill(0xffc300).stroke({ width: 1.2, color: OUTLINE });
+  g.rect(-4, -4.5, 2.5, 9).fill(0x3a2a24);
+  g.rect(1, -4.8, 2.5, 9.6).fill(0x3a2a24);
+  g.poly([-9, 0, -13, -1.5, -13, 1.5]).fill(0x3a2a24);
+  g.circle(6, -1.5, 1.2).fill(0x000000);
+  return g;
+}
+
+export function drawStickyBomb(r: number): Graphics {
+  const g = new Graphics();
+  g.circle(0, 0, r).fill(0xf06bb3).stroke({ width: 1.2, color: OUTLINE });
+  g.circle(r * 0.7, r * 0.5, r * 0.35).fill(0xf06bb3);
+  g.circle(-r * 0.3, -r * 0.35, r * 0.28).fill({ color: 0xffffff, alpha: 0.5 });
+  return g;
+}
+
+export function drawBatHeld(): Graphics {
+  const g = new Graphics();
+  g.poly([-2, -1.5, 22, -3.5, 22, 3.5, -2, 1.5]).fill(0xc68b59).stroke({ width: 1, color: OUTLINE });
+  return g;
+}
+
+export function drawFlame(): Graphics {
+  const g = new Graphics();
+  g.ellipse(0, 0, 5, 9).fill({ color: 0xffb703, alpha: 0.9 });
+  g.ellipse(0, -2, 2.5, 5).fill({ color: 0xffffff, alpha: 0.9 });
+  return g;
+}
+
+export function drawParachute(): Graphics {
+  const g = new Graphics();
+  g.moveTo(-26, -40).quadraticCurveTo(0, -78, 26, -40).closePath().fill(0xf06bb3).stroke({ width: 1.5, color: OUTLINE });
+  g.moveTo(-9, -48).lineTo(-9, -60).moveTo(9, -48).lineTo(9, -60).stroke({ width: 1, color: 0xffffff });
+  g.moveTo(-26, -40).lineTo(-4, -10).moveTo(26, -40).lineTo(4, -10).moveTo(0, -42).lineTo(0, -12);
+  g.stroke({ width: 1, color: OUTLINE });
+  return g;
+}
+
+export function drawJetpack(): Graphics {
+  const g = new Graphics();
+  g.roundRect(-16, -6, 7, 14, 3).fill(0x8d99ae).stroke({ width: 1.2, color: OUTLINE });
+  return g;
+}

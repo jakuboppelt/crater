@@ -77,6 +77,22 @@ export const DEFAULT_CONFIG = {
     shotgun: { damage: 25, radius: 18, ammo: -1, shots: 2, range: 900, knockback: 380 },
     rope: { ammo: 5, maxLength: 420, climbSpeed: 160, swingForce: 900, minLength: 20 },
     teleport: { ammo: 2 },
+
+    // --- extra weapons ---
+    dynamite: { damage: 75, radius: 85, ammo: 2, fuse: 5 },
+    mine: { damage: 45, radius: 55, ammo: 3, armTime: 1.5, triggerRadius: 30, fuse: 1 },
+    bat: { damage: 30, reach: 26, ammo: 2, launchSpeed: 850 },
+    clusterCarrot: {
+      damage: 35, radius: 45, ammo: 2, maxSpeed: 900, fuse: 3,
+      bomblets: 5, bombletDamage: 20, bombletRadius: 32, bombletSpeed: 380,
+    },
+    carrotRain: { damage: 30, radius: 45, ammo: 1, count: 5, spread: 55, dropHeight: 700, dropSpeed: 250 },
+    hornet: { damage: 45, radius: 55, ammo: 2, maxSpeed: 700, steerDelay: 0.35, turnRate: 4, gravityScale: 0.15 },
+    peaShooter: { damage: 5, radius: 8, ammo: -1, pellets: 10, interval: 0.08, spread: 4, range: 800, knockback: 60 },
+    stickyBomb: { damage: 45, radius: 55, ammo: 2, maxSpeed: 950, fuse: 3 },
+    drill: { ammo: 3, length: 140, width: 15 },
+    jetpack: { ammo: 2, fuel: 4, thrust: 1500, sideThrust: 700, maxRise: 350 },
+    parachute: { ammo: 3, fallSpeed: 110, sideSpeed: 90 },
   },
 
   camera: {
@@ -101,6 +117,13 @@ export const DEFAULT_CONFIG = {
     weapon3: ["Digit3"],
     weapon4: ["Digit4"],
     weapon5: ["Digit5"],
+    weapon6: ["Digit6"],
+    weapon7: ["Digit7"],
+    weapon8: ["Digit8"],
+    weapon9: ["Digit9"],
+    weapon10: ["Digit0"],
+    prevWeapon: ["KeyQ"],
+    nextWeapon: ["KeyE"],
     fuse: ["KeyF"],
     switchBunny: ["Tab"],
     centerCamera: ["KeyC"],

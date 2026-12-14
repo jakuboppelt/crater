@@ -3,6 +3,15 @@
 import RAPIER from "@dimforge/rapier2d-compat";
 import { Application, Container, Graphics, Mesh, MeshGeometry, Text, Texture } from "pixi.js";
 import {
+  drawBatHeld,
+  drawCarrot,
+  drawDynamite,
+  drawFlame,
+  drawHornet,
+  drawJetpack,
+  drawMine,
+  drawParachute,
+  drawStickyBomb,
   drawBazookaHeld,
   drawBunny,
   drawCloud,
@@ -59,16 +68,26 @@ export interface Bunny {
 }
 
 interface Projectile {
+  kind: ProjectileKind;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   view: Container;
   explodeOnImpact: boolean;
+  /** seconds until explosion, <= 0 = no timer running */
   fuse: number;
   damage: number;
   blastRadius: number;
   timerText?: Text;
   dead: boolean;
   spin: boolean;
+  age: number;
+  sticky: boolean;
+  stuck: boolean;
+  cluster?: SpawnOpts["cluster"];
+  homing?: SpawnOpts["homing"];
+  mine?: SpawnOpts["mine"] & { armed: boolean };
+  /** stays on the map between turns (mines) */
+  persistent: boolean;
 }
 
 interface Fx {
@@ -76,15 +95,38 @@ interface Fx {
   view: Container;
 }
 
+export type ProjectileKind =
+  | "rocket"
+  | "grenade"
+  | "cluster"
+  | "bomblet"
+  | "hornet"
+  | "sticky"
+  | "dynamite"
+  | "mine"
+  | "carrot";
+
 export interface SpawnOpts {
-  kind: "rocket" | "grenade";
-  speed: number;
+  kind: ProjectileKind;
+  /** launch speed along the aim (ignored when `at` is given) */
+  speed?: number;
   radius: number;
-  explodeOnImpact: boolean;
-  fuse: number;
+  explodeOnImpact?: boolean;
+  /** seconds, omit for no timer */
+  fuse?: number;
   damage: number;
   blastRadius: number;
-  bounciness: number;
+  bounciness?: number;
+  sticky?: boolean;
+  gravityScale?: number;
+  hitsBunnies?: boolean;
+  /** camera follows it (default true) */
+  follow?: boolean;
+  /** explicit spawn position + velocity instead of the active bunny's aim */
+  at?: { x: number; y: number; vx: number; vy: number };
+  cluster?: { count: number; damage: number; radius: number; speed: number };
+  homing?: { x: number; y: number; delay: number; turnRate: number; speed: number };
+  mine?: { armTime: number; triggerRadius: number; fuse: number };
 }
 
 const NAMES = [
@@ -139,6 +181,10 @@ export class Game {
   power = 0;
   waterLevel: number;
   private rope: { x: number; y: number; len: number } | null = null;
+  private jet: { fuel: number; thrusting: boolean } | null = null;
+  private chute = false;
+  private bursts: { left: number; interval: number; timer: number; fn: () => void }[] = [];
+  private swing: { t: number } | null = null;
   private tracer: { x1: number; y1: number; x2: number; y2: number; t: number } | null = null;
 
   // camera
@@ -191,6 +237,7 @@ export class Game {
     for (let i = 0; i < nChunks; i++) this.rebuildChunk(i);
 
     this.spawnTeams(rng);
+    this.hud.bind(this, (w) => this.selectWeapon(w));
 
     this.cam.zoom = this.camTarget.zoom = cfg.camera.startZoom;
     this.nextTurn();
@@ -473,6 +520,8 @@ export class Game {
     this.charging = false;
     this.power = 0;
     this.rope = null;
+    this.jet = null;
+    this.chute = false;
     this.freeCam = false;
     this.followProjectile = null;
     if (this.weaponAmmo(this.weapon) === 0) this.weapon = WEAPONS[0];
@@ -504,6 +553,7 @@ export class Game {
     this.stateTimer = 0;
     this.charging = false;
     this.rope = null;
+    this.jet = null;
   }
 
   private finishSettle() {
@@ -559,7 +609,8 @@ export class Game {
     if (out === "none") return;
     const team = this.teams[this.activeTeam];
     const w = this.weapon;
-    const firstUse = !(w.multiUse && this.shotsThisTurn > 0 && w.id === "shotgun");
+    // the shotgun's second shot is part of the same use
+    const firstUse = !(w.id === "shotgun" && this.shotsThisTurn > 0);
     if (firstUse && team.ammo[w.id] > 0) team.ammo[w.id]--;
     this.actedThisTurn = true;
     if (w.id === "shotgun") {
@@ -584,56 +635,115 @@ export class Game {
   // ---------------------------------------------------------------- actions
 
   spawnProjectile(o: SpawnOpts) {
-    const b = this.active;
-    const p = this.pos(b);
-    const d = this.aimDir();
-    const r = this.cfg.bunny.radius;
-    const sx = p.x + d.x * (r + o.radius + 4);
-    const sy = p.y + d.y * (r + o.radius + 4);
+    let sx: number, sy: number, vx: number, vy: number;
+    if (o.at) {
+      ({ x: sx, y: sy, vx, vy } = o.at);
+    } else {
+      const p = this.pos(this.active);
+      const d = this.aimDir();
+      const r = this.cfg.bunny.radius;
+      sx = p.x + d.x * (r + o.radius + 4);
+      sy = p.y + d.y * (r + o.radius + 4);
+      vx = d.x * (o.speed ?? 0);
+      vy = d.y * (o.speed ?? 0);
+    }
+    const bouncy = o.kind === "grenade" || o.kind === "cluster";
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(sx / this.ppm, sy / this.ppm)
         .setCcdEnabled(true)
-        .setLinearDamping(o.kind === "grenade" ? 0.05 : 0)
-        .setAngularDamping(0.8),
+        .setLinearDamping(bouncy ? 0.05 : 0)
+        .setAngularDamping(0.8)
+        .setGravityScale(o.gravityScale ?? 1),
     );
-    body.setLinvel({ x: (d.x * o.speed) / this.ppm, y: (d.y * o.speed) / this.ppm }, true);
+    body.setLinvel({ x: vx / this.ppm, y: vy / this.ppm }, true);
+    const hitsBunnies = o.hitsBunnies ?? true;
     const desc = RAPIER.ColliderDesc.ball(o.radius / this.ppm)
-      .setRestitution(o.bounciness)
-      .setFriction(0.6)
+      .setRestitution(o.bounciness ?? 0)
+      .setFriction(o.kind === "mine" || o.kind === "dynamite" ? 2 : 0.6)
       .setDensity(1)
-      .setCollisionGroups(groups(G_PROJ, G_TERRAIN | G_BUNNY))
+      .setCollisionGroups(groups(G_PROJ, hitsBunnies ? G_TERRAIN | G_BUNNY : G_TERRAIN))
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     const collider = this.world.createCollider(desc, body);
     const view = new Container();
-    view.addChild(o.kind === "rocket" ? drawRocket() : drawGrenade(o.radius));
+    view.addChild(this.projectileArt(o.kind, o.radius, false));
     this.projLayer.addChild(view);
+    const fuse = o.fuse ?? -1;
     const pr: Projectile = {
+      kind: o.kind,
       body,
       collider,
       view,
-      explodeOnImpact: o.explodeOnImpact,
-      fuse: o.fuse,
+      explodeOnImpact: o.explodeOnImpact ?? false,
+      fuse,
       damage: o.damage,
       blastRadius: o.blastRadius,
       dead: false,
-      spin: o.kind === "grenade",
+      spin: o.kind === "grenade" || o.kind === "cluster" || o.kind === "sticky" || o.kind === "dynamite",
+      age: 0,
+      sticky: o.sticky ?? false,
+      stuck: false,
+      cluster: o.cluster,
+      homing: o.homing,
+      mine: o.mine ? { ...o.mine, armed: false } : undefined,
+      persistent: !!o.mine,
     };
-    if (o.fuse > 0) {
-      pr.timerText = new Text({
-        text: "",
-        style: { fontFamily: "sans-serif", fontSize: 12, fontWeight: "700", fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
-      });
-      pr.timerText.anchor.set(0.5, 1);
-      pr.timerText.resolution = 2;
-      this.fxLayer.addChild(pr.timerText);
-    }
+    if (fuse > 0) this.addTimerText(pr);
     this.projectiles.push(pr);
     this.colliderToProjectile.set(collider.handle, pr);
-    this.followProjectile = pr;
-    this.freeCam = false;
+    if (o.follow ?? true) {
+      this.followProjectile = pr;
+      this.freeCam = false;
+    }
     // fired from inside a wall: blow up right away
-    if (this.terrain.solidAt(sx, sy)) this.detonate(pr);
+    if (!o.at && pr.explodeOnImpact && this.terrain.solidAt(sx, sy)) this.detonate(pr);
+    return pr;
+  }
+
+  /** Put an item (dynamite, mine) at the active bunny's feet. */
+  dropAtFeet(o: Omit<SpawnOpts, "at">) {
+    const p = this.pos(this.active);
+    const r = this.cfg.bunny.radius;
+    this.spawnProjectile({
+      ...o,
+      hitsBunnies: false,
+      follow: false,
+      at: { x: p.x + this.active.facing * 6, y: p.y + r - o.radius - 1, vx: 0, vy: 0 },
+    });
+  }
+
+  private projectileArt(kind: ProjectileKind, radius: number, armed: boolean): Container {
+    switch (kind) {
+      case "rocket":
+        return drawRocket();
+      case "grenade":
+        return drawGrenade(radius);
+      case "cluster":
+        return drawCarrot(18);
+      case "bomblet":
+        return drawCarrot(10);
+      case "carrot":
+        return drawCarrot(22);
+      case "hornet":
+        return drawHornet();
+      case "sticky":
+        return drawStickyBomb(radius);
+      case "dynamite":
+        return drawDynamite();
+      case "mine":
+        return drawMine(armed);
+    }
+  }
+
+  private addTimerText(pr: Projectile) {
+    if (pr.timerText) return;
+    pr.timerText = new Text({
+      text: "",
+      style: { fontFamily: "sans-serif", fontSize: 12, fontWeight: "700", fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
+    });
+    pr.timerText.anchor.set(0.5, 1);
+    pr.timerText.resolution = 2;
+    this.fxLayer.addChild(pr.timerText);
   }
 
   private removeProjectile(pr: Projectile) {
@@ -649,8 +759,26 @@ export class Game {
   private detonate(pr: Projectile) {
     if (pr.dead) return;
     const t = pr.body.translation();
+    const x = t.x * this.ppm;
+    const y = t.y * this.ppm;
     this.removeProjectile(pr);
-    this.explode(t.x * this.ppm, t.y * this.ppm, pr.blastRadius, pr.damage, this.cfg.explosion.knockback);
+    this.explode(x, y, pr.blastRadius, pr.damage, this.cfg.explosion.knockback);
+    if (pr.cluster) {
+      const c = pr.cluster;
+      for (let i = 0; i < c.count; i++) {
+        const a = -Math.PI / 2 + (i / Math.max(1, c.count - 1) - 0.5) * 2.2 + (Math.random() - 0.5) * 0.3;
+        const sp = c.speed * (0.7 + Math.random() * 0.6);
+        this.spawnProjectile({
+          kind: "bomblet",
+          radius: 4,
+          explodeOnImpact: true,
+          damage: c.damage,
+          blastRadius: c.radius,
+          follow: i === 0,
+          at: { x, y: y - 8, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp },
+        });
+      }
+    }
   }
 
   explode(x: number, y: number, radius: number, damage: number, knockback: number) {
@@ -678,6 +806,13 @@ export class Game {
     // shove other projectiles too
     for (const pr of this.projectiles) {
       if (pr.dead) continue;
+      if (pr.mine) {
+        const t0 = pr.body.translation();
+        if (Math.hypot(t0.x * this.ppm - x, t0.y * this.ppm - y) < radius) {
+          pr.fuse = pr.fuse > 0 ? Math.min(pr.fuse, 0.4) : 0.4;
+          this.addTimerText(pr);
+        }
+      }
       const t = pr.body.translation();
       const dx = t.x * this.ppm - x;
       const dy = t.y * this.ppm - y;
@@ -700,10 +835,13 @@ export class Game {
     this.floatText(`-${a}`, p.x, p.y - 40, b.team.css);
   }
 
-  hitscan(range: number, damage: number, radius: number, knockback: number) {
+  hitscan(range: number, damage: number, radius: number, knockback: number, angleOffset = 0) {
     const b = this.active;
+    if (!b.alive) return;
     const p = this.pos(b);
-    const d = this.aimDir();
+    const d0 = this.aimDir();
+    const ao = (angleOffset * Math.PI) / 180;
+    const d = { x: d0.x * Math.cos(ao) - d0.y * Math.sin(ao), y: d0.x * Math.sin(ao) + d0.y * Math.cos(ao) };
     const ray = new RAPIER.Ray({ x: p.x / this.ppm, y: p.y / this.ppm }, d);
     const hit = this.world.castRay(
       ray,
@@ -755,6 +893,106 @@ export class Game {
     }
     this.hud.toast("Lano nedosáhlo", 1);
     return false;
+  }
+
+  startBurst(count: number, interval: number, fn: () => void) {
+    fn();
+    if (count > 1) this.bursts.push({ left: count - 1, interval, timer: interval, fn });
+  }
+
+  mouseWorld() {
+    return this.screenToWorld(this.input.mouseX, this.input.mouseY);
+  }
+
+  melee(reach: number, damage: number, launchSpeed: number) {
+    const b = this.active;
+    const p = this.pos(b);
+    const d = this.aimDir();
+    const r = this.cfg.bunny.radius;
+    const cx = p.x + d.x * (r + reach * 0.5);
+    const cy = p.y + d.y * (r + reach * 0.5);
+    this.swing = { t: 0.25 };
+    let hit = false;
+    for (const o of this.bunnies) {
+      if (!o.alive || o === b) continue;
+      const q = this.pos(o);
+      if (Math.hypot(q.x - cx, q.y - cy) > reach * 0.5 + r + 4) continue;
+      hit = true;
+      this.damage(o, damage);
+      this.setVel(o, d.x * launchSpeed, d.y * launchSpeed - launchSpeed * 0.25);
+      o.knockTimer = 0.6;
+      o.grounded = false;
+      o.noGroundTimer = 0.15;
+    }
+    if (hit) this.floatText("PRÁSK!", cx, cy - 20, "#ffb703");
+  }
+
+  carrotRain(x: number) {
+    const w = this.cfg.weapons.carrotRain;
+    const top = this.terrain.surfaceY(x) ?? this.waterLevel;
+    for (let i = 0; i < w.count; i++) {
+      const ox = (i - (w.count - 1) / 2) * w.spread;
+      this.spawnProjectile({
+        kind: "carrot",
+        radius: 5,
+        explodeOnImpact: true,
+        damage: w.damage,
+        blastRadius: w.radius,
+        follow: i === Math.floor(w.count / 2),
+        at: { x: x + ox, y: Math.min(top, 600) - w.dropHeight - i * 25, vx: 0, vy: w.dropSpeed },
+      });
+    }
+  }
+
+  drill() {
+    const w = this.cfg.weapons.drill;
+    const b = this.active;
+    const p = this.pos(b);
+    const d = this.aimDir();
+    const r = this.cfg.bunny.radius;
+    const dirty = new Set<number>();
+    let last = { x: p.x, y: p.y };
+    for (let s = 0; s <= w.length; s += 5) {
+      const x = p.x + d.x * s;
+      const y = p.y + d.y * s;
+      for (const ch of this.terrain.carve(x, y, w.width)) dirty.add(ch);
+      last = { x, y };
+    }
+    for (const ch of dirty) this.rebuildChunk(ch);
+    // move the bunny to the far end of the tunnel (or the farthest free spot)
+    for (let s = w.length; s >= 0; s -= 4) {
+      const x = p.x + d.x * s;
+      const y = p.y + d.y * s;
+      if (this.circleFree(x, y, r - 1)) {
+        last = { x, y };
+        break;
+      }
+    }
+    this.setPos(b, last.x, last.y);
+    this.setVel(b, 0, 0);
+    this.rope = null;
+    for (const o of this.bunnies) if (o.alive) o.body.wakeUp();
+  }
+
+  startJetpack(): boolean {
+    if (this.jet) return false;
+    this.jet = { fuel: this.cfg.weapons.jetpack.fuel, thrusting: false };
+    this.rope = null;
+    this.chute = false;
+    return true;
+  }
+
+  openParachute(): boolean {
+    const b = this.active;
+    if (this.chute) return false;
+    if (b.grounded) {
+      this.hud.toast("Padák jde otevřít jen ve vzduchu (skoč nebo spadni)", 1.5);
+      return false;
+    }
+    this.chute = true;
+    this.jet = null;
+    this.rope = null;
+    return true;
   }
 
   teleport(wx: number, wy: number): boolean {
@@ -943,18 +1181,30 @@ export class Game {
     if (inp.wasPressed("centerCamera")) this.freeCam = false;
 
     if (inp.rightClicks.length && this.state === "turn") {
-      const c = inp.rightClicks[0];
-      this.hud.openWeaponMenu(c.x, c.y, this, (w) => this.selectWeapon(w));
+      if (this.hud.weaponMenuOpen) this.hud.closeWeaponMenu();
+      else this.hud.openWeaponMenu(this, (w) => this.selectWeapon(w));
     }
 
     if (!this.canControl()) return;
     const b = this.active;
 
     // weapon selection
-    const slots = ["weapon1", "weapon2", "weapon3", "weapon4", "weapon5"] as const;
+    const slots = [
+      "weapon1", "weapon2", "weapon3", "weapon4", "weapon5",
+      "weapon6", "weapon7", "weapon8", "weapon9", "weapon10",
+    ] as const;
     slots.forEach((s, i) => {
       if (inp.wasPressed(s) && WEAPONS[i]) this.selectWeapon(WEAPONS[i]);
     });
+    if (inp.wasPressed("nextWeapon") || inp.wasPressed("prevWeapon")) {
+      const dir = inp.wasPressed("nextWeapon") ? 1 : -1;
+      let i = WEAPONS.indexOf(this.weapon);
+      for (let k = 0; k < WEAPONS.length; k++) {
+        i = (i + dir + WEAPONS.length) % WEAPONS.length;
+        if (this.weaponAmmo(WEAPONS[i]) !== 0) break;
+      }
+      this.selectWeapon(WEAPONS[i]);
+    }
     if (inp.wasPressed("fuse")) this.setFuse(this.fuse + 1);
     if (cfg.match.tabSwitchBunny && inp.wasPressed("switchBunny")) this.switchBunny();
 
@@ -979,6 +1229,38 @@ export class Game {
         this.rope = null;
         b.noGroundTimer = 0.1;
       }
+    } else if (this.jet) {
+      const jc = cfg.weapons.jetpack;
+      const v = this.vel(b);
+      let vx = v.x;
+      let vy = v.y;
+      this.jet.thrusting = false;
+      if (inp.isDown("aimUp") && this.jet.fuel > 0) {
+        vy = Math.max(-jc.maxRise, vy - jc.thrust * dt);
+        this.jet.thrusting = true;
+      }
+      if ((left || right) && this.jet.fuel > 0) {
+        b.facing = right ? 1 : -1;
+        vx = Math.max(-220, Math.min(220, vx + b.facing * jc.sideThrust * dt));
+        this.jet.thrusting = true;
+      }
+      if (this.jet.thrusting) {
+        this.jet.fuel = Math.max(0, this.jet.fuel - dt);
+        b.noGroundTimer = 0.05;
+        this.setVel(b, vx, vy);
+      } else if (b.grounded && (left || right)) {
+        this.walk(b, b.facing, dt);
+      }
+      if (inp.wasPressed("jump") || (this.jet.fuel <= 0 && b.grounded)) this.jet = null;
+    } else if (this.chute && !b.grounded) {
+      const pc = cfg.weapons.parachute;
+      const v = this.vel(b);
+      let vx = v.x * 0.95;
+      if (left || right) {
+        b.facing = right ? 1 : -1;
+        vx = b.facing * pc.sideSpeed;
+      }
+      this.setVel(b, vx, Math.min(v.y, pc.fallSpeed));
     } else if (b.grounded && !this.charging) {
       if (left || right) {
         b.facing = right ? 1 : -1;
@@ -1050,9 +1332,23 @@ export class Game {
     } else if (this.state === "settle") {
       this.stateTimer += dt;
       const calm =
-        this.projectiles.length === 0 &&
+        this.bursts.length === 0 &&
+        this.projectiles.every((p) => p.persistent && p.fuse <= 0) &&
         this.bunnies.every((b) => !b.alive || (b.grounded && Math.hypot(this.vel(b).x, this.vel(b).y) < 20));
       if ((calm && this.stateTimer > 0.7) || this.stateTimer > this.cfg.match.maxSettleTime) this.finishSettle();
+    }
+    for (const bu of this.bursts) {
+      bu.timer -= dt;
+      if (bu.timer <= 0 && bu.left > 0) {
+        bu.timer += bu.interval;
+        bu.left--;
+        bu.fn();
+      }
+    }
+    this.bursts = this.bursts.filter((bu) => bu.left > 0);
+    if (this.swing) {
+      this.swing.t -= dt;
+      if (this.swing.t <= 0) this.swing = null;
     }
     if (this.tracer) {
       this.tracer.t -= dt;
@@ -1081,14 +1377,24 @@ export class Game {
 
     // collect first: the world must not be modified while events are drained
     const hits: Projectile[] = [];
+    const sticks: Projectile[] = [];
     this.eventQueue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
-      for (const h of [h1, h2]) {
+      for (const [h, other] of [[h1, h2], [h2, h1]]) {
         const pr = this.colliderToProjectile.get(h);
-        if (pr && pr.explodeOnImpact) hits.push(pr);
+        if (!pr) continue;
+        if (pr.explodeOnImpact) hits.push(pr);
+        else if (pr.sticky && !pr.stuck && !this.colliderToProjectile.has(other)) sticks.push(pr);
       }
     });
     for (const pr of hits) this.detonate(pr);
+    for (const pr of sticks) {
+      if (pr.dead || pr.stuck) continue;
+      pr.stuck = true;
+      pr.body.setLinvel({ x: 0, y: 0 }, false);
+      pr.body.setAngvel(0, false);
+      pr.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+    }
 
     // projectiles
     for (const pr of this.projectiles) {
@@ -1096,6 +1402,35 @@ export class Game {
       const t = pr.body.translation();
       const x = t.x * this.ppm;
       const y = t.y * this.ppm;
+      pr.age += step;
+      if (pr.homing && pr.age > pr.homing.delay) {
+        const h = pr.homing;
+        const v = this.vel(pr);
+        const dx = h.x - x;
+        const dy = h.y - y;
+        const dl = Math.hypot(dx, dy) || 1;
+        const k = Math.min(1, h.turnRate * step);
+        this.setVel(pr, v.x + ((dx / dl) * h.speed - v.x) * k, v.y + ((dy / dl) * h.speed - v.y) * k);
+      }
+      if (pr.mine) {
+        if (!pr.mine.armed && pr.age > pr.mine.armTime) {
+          pr.mine.armed = true;
+          pr.view.removeChildren().forEach((c) => c.destroy());
+          pr.view.addChild(this.projectileArt("mine", 6, true));
+        }
+        if (pr.mine.armed && pr.fuse <= 0) {
+          for (const b of this.bunnies) {
+            if (!b.alive) continue;
+            const q = this.pos(b);
+            if (Math.hypot(q.x - x, q.y - y) < pr.mine.triggerRadius + this.cfg.bunny.radius) {
+              pr.fuse = pr.mine.fuse;
+              this.addTimerText(pr);
+              this.floatText("!", x, y - 20, "#e63946");
+              break;
+            }
+          }
+        }
+      }
       if (pr.fuse > 0) {
         pr.fuse -= step;
         if (pr.fuse <= 0) {
@@ -1137,7 +1472,8 @@ export class Game {
       const v = this.vel(b);
       // impact = sudden velocity change caused by a collision
       const impact = Math.hypot(v.x - b.prevVx, v.y - b.prevVy);
-      if (impact > cfg.fallDamageMinSpeed && b.noGroundTimer <= 0) {
+      const protectedFall = b === this.active && (this.jet || this.chute);
+      if (impact > cfg.fallDamageMinSpeed && b.noGroundTimer <= 0 && !protectedFall) {
         this.damage(b, (impact - cfg.fallDamageMinSpeed) * cfg.fallDamagePerSpeed);
         if (b === this.active && (this.state === "turn" || this.state === "retreat")) {
           this.hud.toast("Au! Pád ukončil tah", 1.5);
@@ -1148,8 +1484,9 @@ export class Game {
       b.noGroundTimer = Math.max(0, b.noGroundTimer - step);
       b.knockTimer = Math.max(0, b.knockTimer - step);
       b.grounded = b.noGroundTimer <= 0 && this.isGrounded(b);
+      if (b === this.active && this.chute && b.grounded) this.chute = false;
       // stop sliding when standing still
-      if (b.grounded && b.knockTimer <= 0 && !(b === this.active && this.rope)) {
+      if (b.grounded && b.knockTimer <= 0 && !(b === this.active && (this.rope || this.jet?.thrusting))) {
         const sp = Math.hypot(v.x, v.y);
         if (sp < 90) this.setVel(b, 0, Math.min(v.y, 0) * 0);
       }
@@ -1214,12 +1551,14 @@ export class Game {
     for (const pr of this.projectiles) {
       const t = pr.body.translation();
       pr.view.position.set(t.x * this.ppm, t.y * this.ppm);
-      if (pr.spin) pr.view.rotation = pr.body.rotation();
+      if (pr.kind === "mine") pr.view.rotation = 0;
+      else if (pr.spin) pr.view.rotation = pr.body.rotation();
       else {
         const v = pr.body.linvel();
         pr.view.rotation = Math.atan2(v.y, v.x);
       }
       if (pr.timerText) {
+        pr.timerText.visible = pr.fuse > 0;
         pr.timerText.text = String(Math.ceil(pr.fuse));
         pr.timerText.position.set(t.x * this.ppm, t.y * this.ppm - 12);
       }
@@ -1250,7 +1589,7 @@ export class Game {
     // overlay: crosshair, power, rope, tracer, active marker
     const o = this.overlay;
     o.clear();
-    this.heldWeapon.removeChildren();
+    for (const c of this.heldWeapon.removeChildren()) c.destroy({ children: true });
     if (this.active?.alive && this.state !== "gameover") {
       const b = this.active;
       const p = this.pos(b);
@@ -1279,16 +1618,47 @@ export class Game {
           }
         }
         // held weapon
+        const id = this.weapon.id;
         const held =
-          this.weapon.id === "bazooka" ? drawBazookaHeld() : this.weapon.id === "shotgun" ? drawShotgunHeld() : this.weapon.id === "grenade" ? drawGrenadeHeld() : null;
+          id === "bazooka" || id === "hornet"
+            ? drawBazookaHeld()
+            : id === "shotgun" || id === "peaShooter"
+              ? drawShotgunHeld()
+              : id === "grenade" || id === "stickyBomb" || id === "clusterCarrot"
+                ? drawGrenadeHeld()
+                : id === "bat"
+                  ? drawBatHeld()
+                  : null;
         if (held) {
           const hw = new Container();
           hw.addChild(held);
           hw.position.set(p.x, p.y + 2);
-          hw.rotation = Math.atan2(d.y, d.x);
+          hw.rotation = Math.atan2(d.y, d.x) + (this.swing ? -b.facing * (this.swing.t / 0.25) * 1.5 : 0);
           if (b.facing < 0) hw.scale.y = -1;
           this.heldWeapon.addChild(hw);
         }
+      }
+      if (this.jet) {
+        const jp = drawJetpack();
+        jp.position.set(p.x, p.y);
+        jp.scale.x = b.facing;
+        this.heldWeapon.addChild(jp);
+        if (this.jet.thrusting) {
+          const f = drawFlame();
+          f.position.set(p.x - b.facing * 12.5, p.y + 16 + Math.random() * 3);
+          this.heldWeapon.addChild(f);
+        }
+        o.rect(p.x - 15, p.y - 50, 30 * (this.jet.fuel / this.cfg.weapons.jetpack.fuel), 4).fill(0xffb703);
+      }
+      if (this.chute) {
+        const pc = drawParachute();
+        pc.position.set(p.x, p.y);
+        this.heldWeapon.addChild(pc);
+      }
+      if (this.weapon.id === "hornet" && this.state === "turn") {
+        const m = this.mouseWorld();
+        o.circle(m.x, m.y, 10).stroke({ width: 2, color: 0xffc300 });
+        o.moveTo(m.x - 14, m.y).lineTo(m.x + 14, m.y).moveTo(m.x, m.y - 14).lineTo(m.x, m.y + 14).stroke({ width: 1.5, color: 0xffc300 });
       }
       if (this.rope) {
         o.moveTo(p.x, p.y - 4).lineTo(this.rope.x, this.rope.y).stroke({ width: 2.5, color: 0x8b5a2b });
@@ -1297,7 +1667,10 @@ export class Game {
       // click-target hint
       if (this.weapon.input === "click" && this.state === "turn") {
         const m = this.screenToWorld(this.input.mouseX, this.input.mouseY);
-        if (this.weapon.id === "teleport") {
+        if (this.weapon.id === "carrotRain") {
+          o.moveTo(m.x, m.y - 60).lineTo(m.x, m.y).stroke({ width: 2, color: 0xf28c28 });
+          o.poly([m.x - 6, m.y - 10, m.x + 6, m.y - 10, m.x, m.y]).fill(0xf28c28);
+        } else if (this.weapon.id === "teleport") {
           const r = this.cfg.bunny.radius;
           const ok = this.circleFree(m.x, m.y, r + 1) && m.y < this.waterLevel - r * 2;
           o.circle(m.x, m.y, r).stroke({ width: 2, color: ok ? 0x7cf29a : 0xff5a5a });

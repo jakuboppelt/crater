@@ -4,6 +4,7 @@ import { Config, DEFAULT_CONFIG, loadConfig, mergeConfig, resetConfig, saveConfi
 import { Game } from "./game";
 import { Hud } from "./hud";
 import { Input } from "./input";
+import { WEAPONS } from "./weapons";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -124,6 +125,10 @@ async function boot() {
   $("hud-menu-btn").addEventListener("click", () => showMenu(!!game && game.state !== "gameover"));
   window.addEventListener("keydown", (e) => {
     if (e.code !== "Escape") return;
+    if (hud.weaponMenuOpen) {
+      hud.closeWeaponMenu();
+      return;
+    }
     if (menu.hidden) showMenu(!!game && game.state !== "gameover");
     else if (game && game.state !== "gameover") hideMenu();
   });
@@ -132,6 +137,7 @@ async function boot() {
   showMenu(false);
   // debug handle for testing in the console
   (window as unknown as { crater: () => Game | null }).crater = () => game;
+  (window as unknown as { craterWeapons: typeof WEAPONS }).craterWeapons = WEAPONS;
 }
 
 boot();

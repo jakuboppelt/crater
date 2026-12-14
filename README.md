@@ -21,7 +21,10 @@ npm run build    # statická verze do dist/
 - Fyzika Rapier: každý chunk má vlastní polyline collider, po výbuchu se přestaví jen zasažené chunky.
 - Tahy: týmy se střídají, zajíčci v týmu rotují, 90 s na tah, 3 s na útěk po výstřelu,
   pád s poškozením ukončí tah, voda / mimo mapu = smrt, volitelná náhlá smrt (stoupající voda).
-- Zbraně: bazuka, granát (časovač 1–5 s klávesou F), brokovnice (2 rány). Nástroje: lano, teleport.
+- 11 zbraní: bazuka, granát (časovač 1–5 s klávesou F), kazetová mrkev, sršeň (naváděná), lepkavá bomba,
+  dynamit, brokovnice (2 rány), hrachovka, baseballová pálka, mina, mrkvový déšť.
+- 5 nástrojů: lano, teleport, raketový batoh, padák, vrták.
+- Menu zbraní po kategoriích s info panelem (poškození, poloměr, munice, ovládání).
   Poškození slábne se vzdáleností od výbuchu, výbuch odhazuje.
 
 ## Ovládání
@@ -29,11 +32,11 @@ npm run build    # statická verze do dist/
 | Klávesa | Akce |
 | --- | --- |
 | ← → | chůze / houpání na laně |
-| ↑ ↓ | míření / šplhání po laně |
+| ↑ ↓ | míření / šplhání po laně / let s batohem |
 | Enter | skok (pustí lano) |
 | Backspace | salto dozadu |
 | Mezerník | drž = síla, pusť = výstřel |
-| 1–5 nebo pravé tlačítko | výběr zbraně |
+| 1–0, Q / E nebo pravé tlačítko | výběr zbraně (menu s info) |
 | F | časovač granátu |
 | Klik | cíl lana / teleportu |
 | Kolečko / tažení | zoom / posun kamery |
