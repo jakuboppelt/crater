@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kráter</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <div id="hud" hidden>
+      <div id="hud-teams"></div>
+      <div id="hud-top"><div id="hud-timer"></div><div id="hud-state"></div></div>
+      <div id="hud-toast"></div>
+      <div id="hud-weapons"></div>
+      <div id="hud-seed"></div>
+      <button id="hud-menu-btn" title="Menu (Esc)">☰</button>
+    </div>
+    <div id="weapon-menu" hidden></div>
+
+    <div id="menu" class="screen">
+      <div class="panel">
+        <h1>Kráter <span class="carrot">🐰</span></h1>
+        <p class="sub">Tahová dělostřelecká bitva roztomilých zajíčků. Hraje se na jednom počítači.</p>
+        <form id="settings">
+          <div class="grid">
+            <label>Počet týmů <input type="number" name="teams" min="2" max="4" /></label>
+            <label>Zajíčků v týmu <input type="number" name="bunniesPerTeam" min="1" max="8" /></label>
+            <label>Životy <input type="number" name="hp" min="1" max="999" /></label>
+            <label>Délka tahu (s) <input type="number" name="turnTime" min="5" max="600" /></label>
+            <label>Čas na útěk (s) <input type="number" name="retreatTime" min="0" max="20" /></label>
+            <label>Seed mapy (0 = náhodný) <input type="number" name="seed" min="0" /></label>
+            <label class="check"><input type="checkbox" name="suddenDeath" /> Náhlá smrt (stoupající voda)</label>
+            <label>…po kolika tazích <input type="number" name="suddenDeathAfterTurns" min="1" max="999" /></label>
+            <label class="check"><input type="checkbox" name="tabSwitchBunny" /> Tab = výběr zajíčka</label>
+          </div>
+          <details>
+            <summary>Pokročilé nastavení (všechny hodnoty, JSON)</summary>
+            <textarea id="advanced" spellcheck="false"></textarea>
+            <div class="row">
+              <button type="button" id="reset">Obnovit výchozí</button>
+              <span id="adv-error"></span>
+            </div>
+          </details>
+          <div class="row main">
+            <button type="submit" id="start">Hrát!</button>
+            <button type="button" id="resume" hidden>Pokračovat</button>
+          </div>
+        </form>
+        <details class="help">
+          <summary>Ovládání</summary>
+          <table>
+            <tr><td>← →</td><td>chůze / houpání na laně</td></tr>
+            <tr><td>↑ ↓</td><td>míření / šplhání po laně</td></tr>
+            <tr><td>Enter</td><td>skok (pustí lano)</td></tr>
+            <tr><td>Backspace</td><td>salto dozadu</td></tr>
+            <tr><td>Mezerník</td><td>drž = síla, pusť = výstřel</td></tr>
+            <tr><td>1–5 / pravé tlačítko</td><td>výběr zbraně</td></tr>
+            <tr><td>F</td><td>časovač granátu (1–5 s)</td></tr>
+            <tr><td>Klik</td><td>cíl lana / teleportu</td></tr>
+            <tr><td>Kolečko / tažení myší</td><td>zoom / posun kamery</td></tr>
+            <tr><td>C</td><td>kamera zpět na zajíčka</td></tr>
+            <tr><td>Esc</td><td>menu</td></tr>
+          </table>
+        </details>
+      </div>
+    </div>
+
+    <div id="loading" class="screen"><div class="panel">Načítám…</div></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

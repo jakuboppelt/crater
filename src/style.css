@@ -1,0 +1,351 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Nunito", "Segoe UI", system-ui, sans-serif;
+  background: linear-gradient(#7cc6ff 0%, #bfe6ff 55%, #fff4d6 100%);
+  user-select: none;
+}
+#game {
+  position: fixed;
+  inset: 0;
+}
+#game canvas {
+  display: block;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- HUD ---------- */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#hud-teams {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.team {
+  display: grid;
+  grid-template-columns: 90px 140px 36px;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-weight: 800;
+  font-size: 14px;
+  border: 2px solid transparent;
+}
+.team.active {
+  border-color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.team.dead {
+  opacity: 0.4;
+}
+.team .bar {
+  height: 10px;
+  background: #e6e1d8;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.team .bar span {
+  display: block;
+  height: 100%;
+  transition: width 0.2s;
+}
+.team .hp {
+  text-align: right;
+  color: #3a2a24;
+}
+#hud-top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+#hud-timer {
+  min-width: 64px;
+  height: 64px;
+  line-height: 56px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 30px;
+  font-weight: 900;
+  color: #3a2a24;
+}
+#hud-timer:empty {
+  visibility: hidden;
+}
+#hud-timer.hurry {
+  color: #e63946;
+  animation: pulse 0.5s infinite alternate;
+}
+@keyframes pulse {
+  to {
+    transform: scale(1.08);
+  }
+}
+#hud-state {
+  margin-top: 4px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 2px 0 #3a2a24;
+  font-size: 18px;
+}
+#hud-toast {
+  position: absolute;
+  top: 110px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  background: rgba(58, 42, 36, 0.85);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 14px;
+  font-weight: 700;
+  opacity: 0;
+  transition: all 0.2s;
+  max-width: 80vw;
+  text-align: center;
+}
+#hud-toast.on {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+#hud-weapons {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+.slot {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 14px;
+  border: 3px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+}
+.slot.sel {
+  border-color: #3a2a24;
+  background: #fff;
+  transform: translateY(-4px);
+}
+.slot.empty {
+  opacity: 0.35;
+}
+.slot .key {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #8a7a70;
+}
+.slot .ammo {
+  position: absolute;
+  bottom: 1px;
+  right: 6px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #3a2a24;
+}
+.slot .fuse {
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #e63946;
+}
+#hud-seed {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  font-size: 12px;
+  color: rgba(58, 42, 36, 0.6);
+}
+#hud-menu-btn {
+  pointer-events: auto;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 20px;
+  cursor: pointer;
+}
+#weapon-menu {
+  position: fixed;
+  background: #fff;
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 170px;
+}
+.wm-item {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 6px;
+  align-items: center;
+  border: 0;
+  background: none;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.wm-item:hover {
+  background: #f3ede4;
+}
+.wm-item.sel {
+  background: #ffe8b0;
+}
+.wm-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- menu ---------- */
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(124, 198, 255, 0.55);
+  backdrop-filter: blur(3px);
+}
+.panel {
+  background: #fffaf2;
+  border-radius: 24px;
+  padding: 28px 32px;
+  width: min(640px, 94vw);
+  max-height: 94vh;
+  overflow: auto;
+  box-shadow: 0 10px 40px rgba(58, 42, 36, 0.25);
+  color: #3a2a24;
+}
+h1 {
+  margin: 0;
+  font-size: 48px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+.sub {
+  margin-top: 4px;
+  color: #7a6a60;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 18px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 4px;
+}
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+input[type="number"] {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 2px solid #e6dccd;
+  background: #fff;
+}
+details {
+  margin-top: 14px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+textarea {
+  width: 100%;
+  height: 260px;
+  margin-top: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  border-radius: 10px;
+  border: 2px solid #e6dccd;
+  padding: 8px;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+.row.main {
+  margin-top: 20px;
+}
+button {
+  font: inherit;
+  font-weight: 800;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 16px;
+  cursor: pointer;
+  background: #efe6d8;
+  color: #3a2a24;
+}
+#start,
+#resume {
+  background: #e63946;
+  color: #fff;
+  font-size: 20px;
+  padding: 10px 30px;
+}
+#resume {
+  background: #1d7cf2;
+}
+#adv-error {
+  color: #e63946;
+  font-size: 13px;
+}
+.help table {
+  margin-top: 8px;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+.help td {
+  padding: 3px 12px 3px 0;
+}
+.help td:first-child {
+  font-weight: 800;
+  white-space: nowrap;
+}

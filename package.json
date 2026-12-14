@@ -1,0 +1,29 @@
+{
+  "name": "crater",
+  "version": "0.1.0",
+  "description": "Kráter – turn-based 2D artillery game with bunnies (prototype)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jakuboppelt/crater.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jakuboppelt/crater/issues"
+  },
+  "homepage": "https://github.com/jakuboppelt/crater#readme",
+  "dependencies": {
+    "@dimforge/rapier2d-compat": "^0.21.0",
+    "pixi.js": "^8.23.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  },
+  "private": true,
+  "type": "module"
+}
