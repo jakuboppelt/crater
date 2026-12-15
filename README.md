@@ -6,6 +6,8 @@ Hraje se na jednom počítači (hot-seat).
 
 **Stav: první hratelný prototyp.**
 
+▶ **Hrát v prohlížeči:** https://jakuboppelt.github.io/crater/
+
 ## Spuštění
 
 ```bash
@@ -13,6 +15,9 @@ npm install
 npm run dev      # http://localhost:5173
 npm run build    # statická verze do dist/
 ```
+
+Po každém pushi do výchozí větve se hra sama sestaví a nasadí na GitHub Pages
+(`.github/workflows/pages.yml`).
 
 ## Co umí prototyp
 
