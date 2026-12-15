@@ -56,11 +56,21 @@ Zbraně i nástroje stojí na **rozšiřitelném objektovém modelu**, aby šly 
 
 ### Zbraně
 
-| Zbraň | Chování | Poškození (max) | Poloměr | Munice |
-|---|---|---|---|---|
-| Bazuka | let po oblouku, výbuch při dopadu | 50 | 60 px | ∞ |
-| Granát | odráží se, časovač 3 s (ve hře nastavitelný 1–5 s) | 50 | 60 px | ∞ |
-| Brokovnice | 2 přímé výstřely za tah, malý kráter, odhození | 25 za výstřel | malý | ∞ |
+Výchozí hodnoty (vše se dá změnit v `src/config.ts` nebo ve hře v pokročilém nastavení).
+
+| Zbraň | Kategorie | Chování | Poškození (max) | Poloměr | Munice |
+|---|---|---|---|---|---|
+| Bazuka | výbušniny | let po oblouku, výbuch při dopadu | 50 | 60 px | ∞ |
+| Granát | výbušniny | odráží se, časovač 3 s (ve hře nastavitelný 1–5 s) | 50 | 60 px | ∞ |
+| Kazetová mrkev | výbušniny | granát, který se po 3 s rozpadne na 5 mrkviček (vybuchnou při dopadu) | 35 + 5 × 20 | 45 / 32 px | 2 |
+| Sršeň | výbušniny | naváděná střela, zatočí k místu kurzoru myši | 45 | 55 px | 2 |
+| Lepkavá bomba | výbušniny | přilepí se na první povrch, vybuchne po 3 s | 45 | 55 px | 2 |
+| Dynamit | výbušniny | položí se k nohám, vybuchne po 5 s | 75 | 85 px | 2 |
+| Brokovnice | střelné | 2 přímé výstřely za tah, malý kráter, odhození | 25 za výstřel | malý | ∞ |
+| Hrachovka | střelné | dávka 10 hrášků s rozptylem | 10 × 5 | malý | ∞ |
+| Baseballová pálka | na blízko | úder zblízka, obrovské odhození | 30 | dosah 26 px | 2 |
+| Mina | nástrahy | položí se, za 1,5 s se aktivuje, vybuchne, když se někdo přiblíží; zůstává mezi tahy, výbuch ji odpálí řetězově | 45 | 55 px | 3 |
+| Mrkvový déšť | ze vzduchu | klik na cíl, z nebe spadne 5 mrkví | 5 × 30 | 45 px | 1 |
 
 - Poškození výbuchu **klesá se vzdáleností** od středu.
 - Výbuchy **odhazují** zajíčky (knockback).
@@ -71,6 +81,16 @@ Zbraně i nástroje stojí na **rozšiřitelném objektovém modelu**, aby šly 
 |---|---|---|
 | Lano | houpání, šplhání, nové hození | 5 |
 | Teleport | klik na volné místo, ukončí tah | 2 |
+| Raketový batoh | let s palivem 4 s, chrání před pádem, tah nekončí | 2 |
+| Padák | ve vzduchu zpomalí pád, dopad bez zranění | 3 |
+| Vrták | vyvrtá tunel 140 px ve směru míření a protáhne zajíčka | 3 |
+
+### Výběr zbraní
+
+- Dole uprostřed je karta aktuální zbraně (ikona, název, nápověda, munice, u granátu časovač).
+- Menu zbraní (pravé tlačítko nebo klik na kartu): zbraně rozdělené do kategorií, u každé
+  info panel s popisem, poškozením, poloměrem, municí a způsobem použití.
+- Klávesy 1–9 a 0 vyberou prvních 10 zbraní, Q / E přepínají na předchozí / další.
 
 ## 8. Ovládání
 
@@ -82,7 +102,7 @@ Všechny klávesy půjdou **přemapovat**.
 | Skok | Enter |
 | Salto vzad | Backspace |
 | Síla a výstřel | držet / pustit mezerník |
-| Výběr zbraně | 1–5 nebo menu na pravé tlačítko myši |
+| Výběr zbraně | 1–0, Q / E nebo menu na pravé tlačítko myši |
 | Cíl teleportu / lana | klik myší |
 | Zoom | kolečko myši |
 | Posun kamery | tažení myší |
